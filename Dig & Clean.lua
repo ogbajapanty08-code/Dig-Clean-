@@ -461,145 +461,16 @@ local function createSlider(parent, labelText, minVal, maxVal, defaultVal, callb
 end
 
 ----------------------------------------------------------------
--- Cargar módulo ShovelNetwork
-----------------------------------------------------------------
-
-local function getShovelNetwork()
-	local playerScripts = localPlayer:FindFirstChild("PlayerScripts")
-	if not playerScripts then return nil end
-	local ts = playerScripts:FindFirstChild("TS")
-	if not ts then return nil end
-	local network = ts:FindFirstChild("network")
-	if not network then return nil end
-	local shovelNetMod = network:FindFirstChild("ShovelNetwork")
-	if not shovelNetMod then return nil end
-	local success, result = pcall(require, shovelNetMod)
-	if success then return result end
-	return nil
-end
-
-local shovelNet = getShovelNetwork()
-local ShovelEvents = shovelNet and shovelNet.ShovelEvents
-local ShovelFunctions = shovelNet and shovelNet.ShovelFunctions
-
-----------------------------------------------------------------
 -- AUTO FARM TAB
 ----------------------------------------------------------------
 
-local autoDigEnabled = false
 local bestDetectorEnabled = false
 local ultraCleanEnabled = false
 local autoCleanEnabled = false
 
 local originalFunctions = {}
-local digConnections = {}
 local cleanConnections = {}
 local processing = {}
-local isDigging = false
-local currentSessionId = nil
-local digInputConnection = nil
-
--- Auto Dig
-local function startDigInput(sessionId)
-	if digInputConnection then
-		digInputConnection:Disconnect()
-		digInputConnection = nil
-	end
-	
-	isDigging = true
-	currentSessionId = sessionId
-	
-	digInputConnection = runService.Heartbeat:Connect(function()
-		if not autoDigEnabled or not isDigging then
-			return
-		end
-		pcall(function()
-			if ShovelEvents and ShovelEvents.DigInput then
-				ShovelEvents.DigInput:fire(1)
-			end
-		end)
-	end)
-end
-
-local function claimSurfacedItem()
-	if not ShovelFunctions or not ShovelFunctions.GetSurfacedItems then return end
-	pcall(function()
-		local items = ShovelFunctions.GetSurfacedItems:invoke()
-		if items and type(items) == "table" then
-			for _, item in ipairs(items) do
-				pcall(function()
-					if ShovelEvents and ShovelEvents.SurfacedItemClaimed then
-						ShovelEvents.SurfacedItemClaimed:fire(item.id, item.kg)
-					end
-				end)
-			end
-		end
-	end)
-end
-
-local function setupDigEvents()
-	if not ShovelEvents then return end
-	
-	if not digConnections.DigSceneStart then
-		digConnections.DigSceneStart = ShovelEvents.DigSceneStart:connect(function(sessionId, itemId, kg, oneIn, position, isMint)
-			if not autoDigEnabled then return end
-			startDigInput(sessionId)
-		end)
-	end
-	
-	if not digConnections.DigSceneProgress then
-		digConnections.DigSceneProgress = ShovelEvents.DigSceneProgress:connect(function(sessionId, progress)
-			if not autoDigEnabled then return end
-		end)
-	end
-	
-	if not digConnections.DigSceneEnd then
-		digConnections.DigSceneEnd = ShovelEvents.DigSceneEnd:connect(function(sessionId, success)
-			if not autoDigEnabled then return end
-			
-			isDigging = false
-			currentSessionId = nil
-			
-			if digInputConnection then
-				digInputConnection:Disconnect()
-				digInputConnection = nil
-			end
-			
-			if success then
-				task.wait(0.3)
-				claimSurfacedItem()
-			end
-		end)
-	end
-	
-	if not digConnections.SurfacedItemSpawned then
-		digConnections.SurfacedItemSpawned = ShovelEvents.SurfacedItemSpawned:connect(function(itemData)
-			if not autoDigEnabled then return end
-			pcall(function()
-				if ShovelEvents and ShovelEvents.SurfacedItemClaimed then
-					ShovelEvents.SurfacedItemClaimed:fire(itemData.id, itemData.kg)
-				end
-			end)
-		end)
-	end
-end
-
-createToggle(autoFarmContent, "Auto Dig", false, function(state)
-	autoDigEnabled = state
-	
-	if state then
-		isDigging = false
-		currentSessionId = nil
-		setupDigEvents()
-	else
-		isDigging = false
-		currentSessionId = nil
-		if digInputConnection then
-			digInputConnection:Disconnect()
-			digInputConnection = nil
-		end
-	end
-end)
 
 -- Auto Clean
 local itemsNetMod = localPlayer:FindFirstChild("PlayerScripts") and localPlayer.PlayerScripts:FindFirstChild("TS") and localPlayer.PlayerScripts.TS:FindFirstChild("network") and localPlayer.PlayerScripts.TS.network:FindFirstChild("ItemsNetwork")
@@ -611,7 +482,7 @@ local function cleanTool(tool)
 	if not tool or not tool:IsA("Tool") then return end
 	local invId = tool:GetAttribute("inventoryId")
 	local isDirty = tool:GetAttribute("dirty")
-	
+
 	if isDirty and invId and not processing[invId] then
 		processing[invId] = true
 		task.spawn(function()
@@ -654,10 +525,10 @@ end
 
 createToggle(autoFarmContent, "Auto Clean", false, function(state)
 	autoCleanEnabled = state
-	
+
 	if state then
 		scanAll()
-		
+
 		if cleanConnections.BackpackConn then cleanConnections.BackpackConn:Disconnect() end
 		if localPlayer:FindFirstChild("Backpack") then
 			cleanConnections.BackpackConn = localPlayer.Backpack.ChildAdded:Connect(function(child)
@@ -665,7 +536,7 @@ createToggle(autoFarmContent, "Auto Clean", false, function(state)
 				cleanTool(child)
 			end)
 		end
-		
+
 		if cleanConnections.CharConn then cleanConnections.CharConn:Disconnect() end
 		if localPlayer.Character then
 			cleanConnections.CharConn = localPlayer.Character.ChildAdded:Connect(function(child)
@@ -673,7 +544,7 @@ createToggle(autoFarmContent, "Auto Clean", false, function(state)
 				cleanTool(child)
 			end)
 		end
-		
+
 		if cleanConnections.PlayerConn then cleanConnections.PlayerConn:Disconnect() end
 		cleanConnections.PlayerConn = localPlayer.CharacterAdded:Connect(function(char)
 			task.wait(0.5)
@@ -689,7 +560,7 @@ createToggle(autoFarmContent, "Auto Clean", false, function(state)
 				cleanTool(child)
 			end)
 		end)
-		
+
 		if cleanConnections.Loop then cleanConnections.Loop:Disconnect() end
 		local lastCheck = 0
 		cleanConnections.Loop = runService.Heartbeat:Connect(function()
@@ -888,7 +759,7 @@ local function createAutoClickButton()
 		autoClickButton:Destroy()
 		autoClickButton = nil
 	end
-	
+
 	autoClickButton = Instance.new("TextButton")
 	autoClickButton.Size = UDim2.fromOffset(90, 45)
 	autoClickButton.Position = UDim2.new(0.8, 0, 0.4, 0)
@@ -903,14 +774,14 @@ local function createAutoClickButton()
 	autoClickButton.Parent = screenGui
 	corner(autoClickButton, 8)
 	stroke(autoClickButton, COLOR_ACCENT, 1.5, 0.3)
-	
+
 	makeDraggable(autoClickButton, autoClickButton)
-	
+
 	local function toggleAutoClick()
 		autoClickEnabled = not autoClickEnabled
 		autoClickButton.BackgroundColor3 = autoClickEnabled and COLOR_GREEN or Color3.fromRGB(30, 30, 35)
 		autoClickButton.Text = autoClickEnabled and "CLICK: ON" or "CLICK: OFF"
-		
+
 		if autoClickEnabled then
 			if not autoClickConnection then
 				autoClickConnection = runService.Heartbeat:Connect(function()
@@ -920,14 +791,15 @@ local function createAutoClickButton()
 						virtualInput:SendMouseButtonEvent(0, 0, 0, false, game, 0)
 					end
 				end)
-			end		else
+			end
+		else
 			if autoClickConnection then
 				autoClickConnection:Disconnect()
 				autoClickConnection = nil
 			end
 		end
 	end
-	
+
 	autoClickButton.MouseButton1Click:Connect(toggleAutoClick)
 	autoClickButton.TouchTap:Connect(toggleAutoClick)
 end
@@ -969,9 +841,9 @@ local function createTeleportButton(parent, text, position, color)
 	btn.Parent = parent
 	corner(btn, 8)
 	stroke(btn, COLOR_ACCENT, 1, 0.3)
-	
+
 	hoverColor(btn, color or Color3.fromRGB(25, 25, 30), Color3.fromRGB(40, 40, 50))
-	
+
 	btn.MouseButton1Click:Connect(function()
 		local char = localPlayer.Character
 		if char then
@@ -982,7 +854,7 @@ local function createTeleportButton(parent, text, position, color)
 			end
 		end
 	end)
-	
+
 	btn.TouchTap:Connect(function()
 		local char = localPlayer.Character
 		if char then
@@ -993,7 +865,7 @@ local function createTeleportButton(parent, text, position, color)
 			end
 		end
 	end)
-	
+
 	return btn
 end
 
